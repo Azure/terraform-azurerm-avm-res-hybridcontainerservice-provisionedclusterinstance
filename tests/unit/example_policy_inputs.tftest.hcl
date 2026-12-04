@@ -8,12 +8,6 @@ mock_provider "azapi" {
     }
   }
 
-  mock_data "azapi_resource" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.ExtendedLocation/customLocations/mock"
-    }
-  }
-
   mock_data "azapi_client_config" {
     defaults = {
       subscription_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000"
@@ -40,15 +34,22 @@ mock_provider "tls" {
 }
 
 override_data {
-  target = data.azapi_resource.logical_network
+  target = data.azapi_resource.resource_group
 
   values = {
-    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test/providers/Microsoft.AzureStackHCI/logicalNetworks/mock"
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/policy-only-rg"
   }
 }
 
-# Planning avoids executing the example's readiness provisioner during this regression.
-run "uses_direct_ids_without_live_lookups" {
+override_resource {
+  target = azapi_resource.resource_group
+
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/generated"
+  }
+}
+
+run "uses_projected_ids_and_existing_resource_group" {
   command = plan
 
   module {
@@ -63,30 +64,28 @@ run "uses_direct_ids_without_live_lookups" {
   }
 
   variables {
+    location            = "eastus"
     aks_arc_name        = "policy-only-cluster"
     resource_group_name = "policy-only-rg"
     subscription_id     = "00000000-0000-0000-0000-000000000000"
     custom_location_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/policy-only-rg/providers/Microsoft.ExtendedLocation/customLocations/policy-only"
     logical_network_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/policy-only-rg/providers/Microsoft.AzureStackHCI/logicalNetworks/policy-only"
-    keyvault_name       = "must-not-be-read"
     ssh_public_key      = "ssh-rsa mocked-policy-key"
     enable_telemetry    = false
   }
 
   assert {
     condition = (
-      length(data.azapi_resource.customlocation) == 0 &&
-      length(data.azapi_resource.logical_network) == 0 &&
-      length(data.azurerm_key_vault.deployment_key_vault) == 0 &&
-      local.effective_custom_location_id == var.custom_location_id &&
-      local.effective_logical_network_id == var.logical_network_id &&
+      length(data.azapi_resource.resource_group) == 1 &&
+      length(azapi_resource.resource_group) == 0 &&
+      local.resource_group_id == data.azapi_resource.resource_group[0].id &&
       module.test.rsa_private_key == ""
     )
-    error_message = "Direct IDs must bypass HCI and Key Vault lookups while planning the real module."
+    error_message = "Projected fixture inputs and an existing deployment group must remain outside example-owned cleanup."
   }
 }
 
-run "keeps_name_based_lookup_path" {
+run "creates_disposable_resource_group_without_fixture_writes" {
   command = plan
 
   module {
@@ -101,25 +100,21 @@ run "keeps_name_based_lookup_path" {
   }
 
   variables {
-    aks_arc_name         = "name-based-cluster"
-    resource_group_name  = "test"
-    subscription_id      = "00000000-0000-0000-0000-000000000000"
-    custom_location_name = "custom-location"
-    logical_network_name = "logical-network"
-    keyvault_name        = "must-not-be-read"
-    ssh_public_key       = "ssh-rsa mocked-policy-key"
-    enable_telemetry     = false
+    location           = "eastus"
+    subscription_id    = "00000000-0000-0000-0000-000000000000"
+    custom_location_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/fixture/providers/Microsoft.ExtendedLocation/customLocations/fixture"
+    logical_network_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/fixture/providers/Microsoft.AzureStackHCI/logicalNetworks/fixture"
+    enable_telemetry   = false
+    ssh_public_key     = "ssh-rsa mocked-policy-key"
   }
 
   assert {
     condition = (
-      length(data.azapi_resource.customlocation) == 1 &&
-      length(data.azapi_resource.logical_network) == 1 &&
-      length(data.azurerm_key_vault.deployment_key_vault) == 0 &&
-      local.effective_custom_location_id == data.azapi_resource.customlocation["lookup"].id &&
-      local.effective_logical_network_id == data.azapi_resource.logical_network["lookup"].id &&
+      length(data.azapi_resource.resource_group) == 0 &&
+      length(azapi_resource.resource_group) == 1 &&
+      var.resource_group_name == null &&
       module.test.rsa_private_key == ""
     )
-    error_message = "Name-based inputs must retain their lookups and plan the actual module."
+    error_message = "Shared fixture use must create an example-owned resource group without requiring fixture Key Vault access."
   }
 }

@@ -2,4 +2,4 @@
 
 This deploys the module in its simplest form.
 
-Direct custom-location and logical-network IDs can be provided to bypass name lookups during policy-only planning. Synthetic IDs used by the `pr-check` environment do not establish that those resources exist and must not be used for deployment; deployment and E2E require real existing resources.
+Provide real resource IDs for an existing Azure Local custom location and logical network. The example creates a disposable resource group by default, so the shared environment remains outside its Terraform state. For local use, set `resource_group_name` to deploy into an existing resource group and provide `ssh_public_key`; the E2E `pre.ps1` hook supplies a one-run key in CI.

@@ -45,6 +45,8 @@ avm.tflint_example.merged.hcl
 avm.tflint_module.merged.hcl
 *tfplan*
 *.md.tmp
+examples/*/.env
+examples/*/.env.avm-owned
 # MacOS
 .DS_Store
 examples/*/policy

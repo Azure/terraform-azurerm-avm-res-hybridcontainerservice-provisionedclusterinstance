@@ -1,5 +1,9 @@
 locals {
-  resource_group_id            = "/subscriptions/${var.subscription_id}/resourceGroups/${var.resource_group_name}"
-  effective_custom_location_id = var.custom_location_id != null ? var.custom_location_id : data.azapi_resource.customlocation["lookup"].id
-  effective_logical_network_id = var.logical_network_id != null ? var.logical_network_id : data.azapi_resource.logical_network["lookup"].id
+  aks_arc_name      = var.aks_arc_name != null ? var.aks_arc_name : "aks-${local.deployment_suffix}"
+  deployment_suffix = substr(terraform_data.suffix.id, 0, 8)
+  resource_group_id = var.resource_group_name != null ? data.azapi_resource.resource_group[0].id : azapi_resource.resource_group[0].id
+  resource_group_name = coalesce(
+    var.resource_group_name,
+    "dep-avm-hci-${local.deployment_suffix}",
+  )
 }

@@ -1,11 +1,13 @@
 variable "aks_arc_name" {
   type        = string
-  description = "The name of the hybrid aks"
+  default     = null
+  description = "The name of the AKS Arc cluster. A name is generated when this value is omitted."
 }
 
 variable "resource_group_name" {
   type        = string
-  description = "The resource group where the resources will be deployed."
+  default     = null
+  description = "The name of an existing resource group in which to deploy. When omitted, the example creates and later destroys a disposable resource group."
 }
 
 variable "subscription_id" {
@@ -89,7 +91,7 @@ variable "control_plane_count" {
 
 variable "control_plane_ip" {
   type        = string
-  default     = "192.168.1.190"
+  default     = null
   description = "The IP address of the control plane"
 }
 
@@ -101,23 +103,11 @@ variable "control_plane_vm_size" {
 
 variable "custom_location_id" {
   type        = string
-  default     = null
-  description = "The ARM resource ID of the custom location. When set, the example uses it directly instead of looking it up by name."
+  description = "The ARM resource ID of the existing custom location."
 
   validation {
-    condition     = var.custom_location_id == null || can(provider::azapi::parse_resource_id("Microsoft.ExtendedLocation/customLocations", var.custom_location_id))
-    error_message = "`custom_location_id` must be a valid custom location resource ID or null."
-  }
-}
-
-variable "custom_location_name" {
-  type        = string
-  default     = null
-  description = "The name of an existing custom location. Required unless `custom_location_id` is set."
-
-  validation {
-    condition     = var.custom_location_id != null ? true : (var.custom_location_name == null ? false : trimspace(var.custom_location_name) != "")
-    error_message = "Set `custom_location_name` when `custom_location_id` is not provided."
+    condition     = can(provider::azapi::parse_resource_id("Microsoft.ExtendedLocation/customLocations", var.custom_location_id))
+    error_message = "`custom_location_id` must be a valid custom location resource ID."
   }
 }
 
@@ -137,12 +127,6 @@ If it is set to false, then no telemetry will be collected.
 DESCRIPTION
 }
 
-variable "keyvault_name" {
-  type        = string
-  default     = null
-  description = "The name of the key vault. Only required if ssh_public_key is not provided."
-}
-
 variable "kubernetes_version" {
   type        = string
   default     = ""
@@ -156,29 +140,16 @@ variable "kubernetes_version" {
 
 variable "location" {
   type        = string
-  default     = "eastus"
-  description = "The Azure region where the cluster will be deployed."
+  description = "The Azure region of the existing Azure Local environment and the example resource group."
 }
 
 variable "logical_network_id" {
   type        = string
-  default     = null
-  description = "The ARM resource ID of the logical network. When set, the example uses it directly instead of looking it up by name."
+  description = "The ARM resource ID of the existing logical network."
 
   validation {
-    condition     = var.logical_network_id == null || can(provider::azapi::parse_resource_id("Microsoft.AzureStackHCI/logicalNetworks", var.logical_network_id))
-    error_message = "`logical_network_id` must be a valid logical network resource ID or null."
-  }
-}
-
-variable "logical_network_name" {
-  type        = string
-  default     = null
-  description = "The name of an existing logical network. Required unless `logical_network_id` is set."
-
-  validation {
-    condition     = var.logical_network_id != null ? true : (var.logical_network_name == null ? false : trimspace(var.logical_network_name) != "")
-    error_message = "Set `logical_network_name` when `logical_network_id` is not provided."
+    condition     = can(provider::azapi::parse_resource_id("Microsoft.AzureStackHCI/logicalNetworks", var.logical_network_id))
+    error_message = "`logical_network_id` must be a valid logical network resource ID."
   }
 }
 
@@ -202,6 +173,5 @@ variable "smb_csi_driver_enabled" {
 
 variable "ssh_public_key" {
   type        = string
-  default     = null
-  description = "The SSH public key for cluster node access. If not provided, keys will be auto-generated and stored in Key Vault (requires keyvault_name)."
+  description = "The SSH public key for cluster node access. CI generates a one-run key in `pre.ps1`; local runs must provide a key."
 }

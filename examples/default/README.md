@@ -4,7 +4,7 @@
 
 This deploys the module in its simplest form.
 
-Direct custom-location and logical-network IDs can be provided to bypass name lookups during policy-only planning. Synthetic IDs used by the `pr-check` environment do not establish that those resources exist and must not be used for deployment; deployment and E2E require real existing resources.
+Provide real resource IDs for an existing Azure Local custom location and logical network. The example creates a disposable resource group by default, so the shared environment remains outside its Terraform state. For local use, set `resource_group_name` to deploy into an existing resource group and provide `ssh_public_key`; the E2E `pre.ps1` hook supplies a one-run key in CI.
 
 ```hcl
 terraform {
@@ -15,56 +15,41 @@ terraform {
       source  = "azure/azapi"
       version = "~> 2.12"
     }
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 4.0"
-    }
   }
 }
 
-provider "azurerm" {
-  subscription_id = var.subscription_id
-  features {
-    resource_group {
-      prevent_deletion_if_contains_resources = false
-    }
-  }
+data "azapi_resource" "resource_group" {
+  count = var.resource_group_name != null ? 1 : 0
+
+  name      = var.resource_group_name
+  parent_id = "/subscriptions/${var.subscription_id}"
+  type      = "Microsoft.Resources/resourceGroups@2024-03-01"
+
+  response_export_values = []
 }
 
-data "azapi_resource" "customlocation" {
-  for_each = var.custom_location_id == null ? { lookup = var.custom_location_name } : {}
+resource "azapi_resource" "resource_group" {
+  count = var.resource_group_name == null ? 1 : 0
 
-  name      = each.value
-  parent_id = local.resource_group_id
-  type      = "Microsoft.ExtendedLocation/customLocations@2021-08-15"
+  location  = var.location
+  name      = local.resource_group_name
+  parent_id = "/subscriptions/${var.subscription_id}"
+  type      = "Microsoft.Resources/resourceGroups@2024-03-01"
+  body      = {}
+
+  response_export_values = []
 }
 
-data "azapi_resource" "logical_network" {
-  for_each = var.logical_network_id == null ? { lookup = var.logical_network_name } : {}
+resource "terraform_data" "suffix" {}
 
-  name      = each.value
-  parent_id = local.resource_group_id
-  type      = "Microsoft.AzureStackHCI/logicalNetworks@2023-09-01-preview"
-}
-
-# Only used if ssh_public_key is not provided
-data "azurerm_key_vault" "deployment_key_vault" {
-  count = var.ssh_public_key == null && var.keyvault_name != null ? 1 : 0
-
-  name                = var.keyvault_name
-  resource_group_name = var.resource_group_name
-}
-
-# This is the module call
-# Location is set via variable to match the custom location and logical network
 module "test" {
   source = "../.."
 
   agent_pool_profiles         = var.agent_pool_profiles
-  custom_location_id          = local.effective_custom_location_id
+  custom_location_id          = var.custom_location_id
   location                    = var.location
-  logical_network_id          = local.effective_logical_network_id
-  name                        = var.aks_arc_name
+  logical_network_id          = var.logical_network_id
+  name                        = local.aks_arc_name
   resource_group_id           = local.resource_group_id
   additional_nodepools        = var.additional_nodepools
   azure_hybrid_benefit        = var.azure_hybrid_benefit
@@ -77,7 +62,6 @@ module "test" {
   nfs_csi_driver_enabled      = var.nfs_csi_driver_enabled
   rbac_admin_group_object_ids = var.rbac_admin_group_object_ids
   smb_csi_driver_enabled      = var.smb_csi_driver_enabled
-  ssh_key_vault_id            = var.ssh_public_key == null && var.keyvault_name != null ? data.azurerm_key_vault.deployment_key_vault[0].id : null
   ssh_public_key              = var.ssh_public_key
 }
 ```
@@ -91,30 +75,40 @@ The following requirements are needed by this module:
 
 - <a name="requirement_azapi"></a> [azapi](#requirement\_azapi) (~> 2.12)
 
-- <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) (~> 4.0)
-
 ## Resources
 
 The following resources are used by this module:
 
-- [azapi_resource.customlocation](https://registry.terraform.io/providers/azure/azapi/latest/docs/data-sources/resource) (data source)
-- [azapi_resource.logical_network](https://registry.terraform.io/providers/azure/azapi/latest/docs/data-sources/resource) (data source)
-- [azurerm_key_vault.deployment_key_vault](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/key_vault) (data source)
+- [azapi_resource.resource_group](https://registry.terraform.io/providers/azure/azapi/latest/docs/resources/resource) (resource)
+- [terraform_data.suffix](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) (resource)
+- [azapi_resource.resource_group](https://registry.terraform.io/providers/azure/azapi/latest/docs/data-sources/resource) (data source)
 
 <!-- markdownlint-disable MD013 -->
 ## Required Inputs
 
 The following input variables are required:
 
-### <a name="input_aks_arc_name"></a> [aks\_arc\_name](#input\_aks\_arc\_name)
+### <a name="input_custom_location_id"></a> [custom\_location\_id](#input\_custom\_location\_id)
 
-Description: The name of the hybrid aks
+Description: The ARM resource ID of the existing custom location.
 
 Type: `string`
 
-### <a name="input_resource_group_name"></a> [resource\_group\_name](#input\_resource\_group\_name)
+### <a name="input_location"></a> [location](#input\_location)
 
-Description: The resource group where the resources will be deployed.
+Description: The Azure region of the existing Azure Local environment and the example resource group.
+
+Type: `string`
+
+### <a name="input_logical_network_id"></a> [logical\_network\_id](#input\_logical\_network\_id)
+
+Description: The ARM resource ID of the existing logical network.
+
+Type: `string`
+
+### <a name="input_ssh_public_key"></a> [ssh\_public\_key](#input\_ssh\_public\_key)
+
+Description: The SSH public key for cluster node access. CI generates a one-run key in `pre.ps1`; local runs must provide a key.
 
 Type: `string`
 
@@ -211,6 +205,14 @@ Default:
 ]
 ```
 
+### <a name="input_aks_arc_name"></a> [aks\_arc\_name](#input\_aks\_arc\_name)
+
+Description: The name of the AKS Arc cluster. A name is generated when this value is omitted.
+
+Type: `string`
+
+Default: `null`
+
 ### <a name="input_azure_hybrid_benefit"></a> [azure\_hybrid\_benefit](#input\_azure\_hybrid\_benefit)
 
 Description: The Azure Hybrid Benefit for the kubernetes cluster.
@@ -233,7 +235,7 @@ Description: The IP address of the control plane
 
 Type: `string`
 
-Default: `"192.168.1.190"`
+Default: `null`
 
 ### <a name="input_control_plane_vm_size"></a> [control\_plane\_vm\_size](#input\_control\_plane\_vm\_size)
 
@@ -242,22 +244,6 @@ Description: The size of the control plane VM
 Type: `string`
 
 Default: `"Standard_A4_v2"`
-
-### <a name="input_custom_location_id"></a> [custom\_location\_id](#input\_custom\_location\_id)
-
-Description: The ARM resource ID of the custom location. When set, the example uses it directly instead of looking it up by name.
-
-Type: `string`
-
-Default: `null`
-
-### <a name="input_custom_location_name"></a> [custom\_location\_name](#input\_custom\_location\_name)
-
-Description: The name of an existing custom location. Required unless `custom_location_id` is set.
-
-Type: `string`
-
-Default: `null`
 
 ### <a name="input_enable_azure_rbac"></a> [enable\_azure\_rbac](#input\_enable\_azure\_rbac)
 
@@ -277,14 +263,6 @@ Type: `bool`
 
 Default: `true`
 
-### <a name="input_keyvault_name"></a> [keyvault\_name](#input\_keyvault\_name)
-
-Description: The name of the key vault. Only required if ssh\_public\_key is not provided.
-
-Type: `string`
-
-Default: `null`
-
 ### <a name="input_kubernetes_version"></a> [kubernetes\_version](#input\_kubernetes\_version)
 
 Description: The kubernetes version
@@ -292,30 +270,6 @@ Description: The kubernetes version
 Type: `string`
 
 Default: `""`
-
-### <a name="input_location"></a> [location](#input\_location)
-
-Description: The Azure region where the cluster will be deployed.
-
-Type: `string`
-
-Default: `"eastus"`
-
-### <a name="input_logical_network_id"></a> [logical\_network\_id](#input\_logical\_network\_id)
-
-Description: The ARM resource ID of the logical network. When set, the example uses it directly instead of looking it up by name.
-
-Type: `string`
-
-Default: `null`
-
-### <a name="input_logical_network_name"></a> [logical\_network\_name](#input\_logical\_network\_name)
-
-Description: The name of an existing logical network. Required unless `logical_network_id` is set.
-
-Type: `string`
-
-Default: `null`
 
 ### <a name="input_nfs_csi_driver_enabled"></a> [nfs\_csi\_driver\_enabled](#input\_nfs\_csi\_driver\_enabled)
 
@@ -339,6 +293,14 @@ Default:
 ]
 ```
 
+### <a name="input_resource_group_name"></a> [resource\_group\_name](#input\_resource\_group\_name)
+
+Description: The name of an existing resource group in which to deploy. When omitted, the example creates and later destroys a disposable resource group.
+
+Type: `string`
+
+Default: `null`
+
 ### <a name="input_smb_csi_driver_enabled"></a> [smb\_csi\_driver\_enabled](#input\_smb\_csi\_driver\_enabled)
 
 Description: Enable the SMB CSI driver for the kubernetes cluster.
@@ -347,17 +309,13 @@ Type: `bool`
 
 Default: `true`
 
-### <a name="input_ssh_public_key"></a> [ssh\_public\_key](#input\_ssh\_public\_key)
-
-Description: The SSH public key for cluster node access. If not provided, keys will be auto-generated and stored in Key Vault (requires keyvault\_name).
-
-Type: `string`
-
-Default: `null`
-
 ## Outputs
 
-No outputs.
+The following outputs are exported:
+
+### <a name="output_resource_group_id"></a> [resource\_group\_id](#output\_resource\_group\_id)
+
+Description: The resource group containing the AKS Arc cluster.
 
 ## Modules
 
