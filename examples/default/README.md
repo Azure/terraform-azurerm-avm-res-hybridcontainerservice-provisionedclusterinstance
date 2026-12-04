@@ -21,22 +21,20 @@ terraform {
 data "azapi_resource" "resource_group" {
   count = var.resource_group_name != null ? 1 : 0
 
-  name      = var.resource_group_name
-  parent_id = "/subscriptions/${var.subscription_id}"
-  type      = "Microsoft.Resources/resourceGroups@2024-03-01"
-
+  name                   = var.resource_group_name
+  parent_id              = "/subscriptions/${var.subscription_id}"
+  type                   = "Microsoft.Resources/resourceGroups@2024-03-01"
   response_export_values = []
 }
 
 resource "azapi_resource" "resource_group" {
   count = var.resource_group_name == null ? 1 : 0
 
-  location  = var.location
-  name      = local.resource_group_name
-  parent_id = "/subscriptions/${var.subscription_id}"
-  type      = "Microsoft.Resources/resourceGroups@2024-03-01"
-  body      = {}
-
+  location               = var.location
+  name                   = local.resource_group_name
+  parent_id              = "/subscriptions/${var.subscription_id}"
+  type                   = "Microsoft.Resources/resourceGroups@2024-03-01"
+  body                   = {}
   response_export_values = []
 }
 

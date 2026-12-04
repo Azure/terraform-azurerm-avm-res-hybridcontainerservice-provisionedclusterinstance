@@ -1,13 +1,31 @@
-variable "aks_arc_name" {
+variable "custom_location_id" {
   type        = string
-  default     = null
-  description = "The name of the AKS Arc cluster. A name is generated when this value is omitted."
+  description = "The ARM resource ID of the existing custom location."
+
+  validation {
+    condition     = can(provider::azapi::parse_resource_id("Microsoft.ExtendedLocation/customLocations", var.custom_location_id))
+    error_message = "`custom_location_id` must be a valid custom location resource ID."
+  }
 }
 
-variable "resource_group_name" {
+variable "location" {
   type        = string
-  default     = null
-  description = "The name of an existing resource group in which to deploy. When omitted, the example creates and later destroys a disposable resource group."
+  description = "The Azure region of the existing Azure Local environment and the example resource group."
+}
+
+variable "logical_network_id" {
+  type        = string
+  description = "The ARM resource ID of the existing logical network."
+
+  validation {
+    condition     = can(provider::azapi::parse_resource_id("Microsoft.AzureStackHCI/logicalNetworks", var.logical_network_id))
+    error_message = "`logical_network_id` must be a valid logical network resource ID."
+  }
+}
+
+variable "ssh_public_key" {
+  type        = string
+  description = "The SSH public key for cluster node access. CI generates a one-run key in `pre.ps1`; local runs must provide a key."
 }
 
 variable "subscription_id" {
@@ -77,6 +95,12 @@ variable "agent_pool_profiles" {
   description = "The agent pool profiles for the Kubernetes cluster."
 }
 
+variable "aks_arc_name" {
+  type        = string
+  default     = null
+  description = "The name of the AKS Arc cluster. A name is generated when this value is omitted."
+}
+
 variable "azure_hybrid_benefit" {
   type        = string
   default     = "False"
@@ -99,16 +123,6 @@ variable "control_plane_vm_size" {
   type        = string
   default     = "Standard_A4_v2"
   description = "The size of the control plane VM"
-}
-
-variable "custom_location_id" {
-  type        = string
-  description = "The ARM resource ID of the existing custom location."
-
-  validation {
-    condition     = can(provider::azapi::parse_resource_id("Microsoft.ExtendedLocation/customLocations", var.custom_location_id))
-    error_message = "`custom_location_id` must be a valid custom location resource ID."
-  }
 }
 
 variable "enable_azure_rbac" {
@@ -138,21 +152,6 @@ variable "kubernetes_version" {
   }
 }
 
-variable "location" {
-  type        = string
-  description = "The Azure region of the existing Azure Local environment and the example resource group."
-}
-
-variable "logical_network_id" {
-  type        = string
-  description = "The ARM resource ID of the existing logical network."
-
-  validation {
-    condition     = can(provider::azapi::parse_resource_id("Microsoft.AzureStackHCI/logicalNetworks", var.logical_network_id))
-    error_message = "`logical_network_id` must be a valid logical network resource ID."
-  }
-}
-
 variable "nfs_csi_driver_enabled" {
   type        = bool
   default     = true
@@ -165,13 +164,14 @@ variable "rbac_admin_group_object_ids" {
   description = "The object IDs of the Azure AD groups that will be granted admin access to the Kubernetes cluster."
 }
 
+variable "resource_group_name" {
+  type        = string
+  default     = null
+  description = "The name of an existing resource group in which to deploy. When omitted, the example creates and later destroys a disposable resource group."
+}
+
 variable "smb_csi_driver_enabled" {
   type        = bool
   default     = true
   description = "Enable the SMB CSI driver for the kubernetes cluster."
-}
-
-variable "ssh_public_key" {
-  type        = string
-  description = "The SSH public key for cluster node access. CI generates a one-run key in `pre.ps1`; local runs must provide a key."
 }
